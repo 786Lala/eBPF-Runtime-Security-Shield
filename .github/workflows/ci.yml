@@ -19,13 +19,14 @@ jobs:
         uses: actions/setup-go@v5
         with:
           go-version: "1.22"
+          cache: false
 
       - name: Install eBPF / LLVM / libbpf toolchain
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang llvm libbpf-dev libelf-dev zlib1g-dev linux-tools-common linux-tools-generic
-          # Ensure bpftool is available on PATH
-          if ! command -v bpftool >/dev/null 2>&1; then
+          sudo apt-get install -y clang llvm libbpf-dev libelf-dev zlib1g-dev linux-tools-common
+          sudo apt-get install -y "linux-tools-$(uname -r)" || sudo apt-get install -y linux-tools-generic bpftool || true
+          if ! bpftool version >/dev/null 2>&1; then
             BPFTOOL_BIN=$(find /usr/lib/linux-tools* -name bpftool 2>/dev/null | head -n 1 || true)
             if [ -n "$BPFTOOL_BIN" ]; then
               sudo ln -sf "$BPFTOOL_BIN" /usr/local/bin/bpftool

@@ -5,7 +5,11 @@
 #ifndef __AEGIS_COMMON_H__
 #define __AEGIS_COMMON_H__
 
-// Fallback kernel constants not emitted into vmlinux.h
+// Fallback kernel/C constants not emitted into vmlinux.h
+#ifndef NULL
+#define NULL ((void *)0)
+#endif
+
 #ifndef EPERM
 #define EPERM 1
 #endif
