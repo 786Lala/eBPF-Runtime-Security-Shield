@@ -43,9 +43,22 @@ jobs:
 
       - name: Resolve Go modules, build binary, and run race-checked tests
         run: |
-          go mod tidy
-          make build
-          make test
+          if ! go mod tidy 2>go.err; then
+            echo "::error::go mod tidy failed: $(cat go.err | tr '\n' ' ' | head -c 1500)"
+            cat go.err
+            exit 1
+          fi
+          if ! make build 2>go.err; then
+            echo "::error::make build failed: $(cat go.err | tr '\n' ' ' | head -c 1500)"
+            cat go.err
+            exit 1
+          fi
+          if ! make test >go.out 2>&1; then
+            echo "::error::make test failed: $(cat go.out | tr '\n' ' ' | head -c 1500)"
+            cat go.out
+            exit 1
+          fi
+          cat go.out
 
       - name: Verify cross-platform compilation (Linux/macOS/Windows)
         run: |
