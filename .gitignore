@@ -1,0 +1,22 @@
+# Build outputs
+/build/
+/bin/
+*.o
+*.bpf.o
+aegis-shield
+aegis-shield.exe
+
+# Generated kernel BTF header (host-specific)
+bpf/vmlinux.h
+
+# Runtime logs & test artifacts
+*.log
+*.jsonl
+/tmp/
+coverage.out
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

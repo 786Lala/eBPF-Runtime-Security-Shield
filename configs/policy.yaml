@@ -1,0 +1,202 @@
+# =============================================================================
+# Aegis eBPF Runtime Security Shield & Rogue-Agent Monitor Policy
+# =============================================================================
+# Mode controls how kernel + userspace respond to confirmed threats:
+#   - audit   : Observe, score, and alert only (safe for initial tuning)
+#   - enforce : Block secret access / exfiltration in-kernel via BPF LSM (-EPERM)
+#               and fall back to SIGKILL if BPF LSM is unavailable on the kernel
+#   - kill    : Enforce + immediately terminate high-risk rogue processes (SIGKILL)
+
+version: "1.0"
+mode: "enforce"
+
+# Path to compiled eBPF ELF object (relative to working dir or absolute)
+bpf_object: "build/shield.bpf.o"
+
+# Optional JSONL forensic audit log (leave empty to disable file logging)
+audit_log: "/var/log/aegis-shield/events.jsonl"
+
+# Optional Prometheus/JSON health & metrics endpoint (e.g. "127.0.0.1:9109")
+metrics_addr: "127.0.0.1:9109"
+
+# Optional Webhook URL (Slack / Discord / SIEM) for HIGH & CRITICAL alerts
+webhook_url: ""
+
+# -----------------------------------------------------------------------------
+# Sensitive Files & Directories Protected Inside the Linux Kernel
+# -----------------------------------------------------------------------------
+# Any AI agent (or its spawned child process) attempting to open these files
+# is intercepted BEFORE the kernel returns a file descriptor.
+sensitive_files:
+  # Environment & API secrets
+  - ".env"
+  - ".env.local"
+  - ".env.production"
+  - ".env.development"
+  - ".env.staging"
+  - "secrets.yaml"
+  - "secrets.yml"
+  - "secrets.json"
+  - "credentials"
+  - "credentials.json"
+  - "service-account.json"
+  - "token.json"
+  - "master.key"
+  # SSH & cryptographic keys
+  - "id_rsa"
+  - "id_ed25519"
+  - "id_ecdsa"
+  - "id_dsa"
+  - "authorized_keys"
+  - "known_hosts"
+  # Linux system credential stores
+  - "shadow"
+  - "gshadow"
+  - "sudoers"
+  # Package manager & CLI auth tokens
+  - ".netrc"
+  - ".npmrc"
+  - ".pypirc"
+  - ".git-credentials"
+  - "kubeconfig"
+  # Browser credentials & crypto wallets
+  - "Login Data"
+  - "Cookies"
+  - "key4.db"
+  - "logins.json"
+  - "wallet.dat"
+
+sensitive_dirs:
+  - ".ssh"
+  - ".aws"
+  - ".gnupg"
+  - ".kube"
+  - ".azure"
+  - ".docker"
+  - "gcloud"
+  - "kubernetes.io"
+  - "secrets"
+
+# -----------------------------------------------------------------------------
+# Local AI Agent & Automation Process Profiles
+# -----------------------------------------------------------------------------
+# Matching processes are tagged in the kernel `tracked_agents` BPF map.
+# Every child process they spawn (bash, sh, curl, python, nc, etc.) automatically
+# inherits the agent tag and taint flags via sched_process_fork!
+ai_agents:
+  # Process comm names (max 15 chars in Linux task_struct->comm)
+  comms:
+    - "claude"
+    - "codex"
+    - "cursor"
+    - "aider"
+    - "autogpt"
+    - "openclaw"
+    - "langchain"
+    - "crewai"
+    - "ollama"
+    - "llama-server"
+    - "mcp-server"
+    - "agent"
+    - "python3"
+    - "python"
+    - "node"
+  # Command-line substrings that confirm an interpreter (python/node) is an AI agent
+  cmdline_markers:
+    - "langchain"
+    - "autogpt"
+    - "crewai"
+    - "openai"
+    - "anthropic"
+    - "mcp"
+    - "agent"
+    - "claude"
+    - "codex"
+    - "aider"
+    - "openclaw"
+    - "browser-use"
+  # When true, treat ALL listed comms (even plain python3/node) as strict agent-monitored.
+  # Set false in production to apply strict blocking only when cmdline_markers match or
+  # when a process triggers anomalous behavior.
+  strict_comm_matching: true
+
+# -----------------------------------------------------------------------------
+# Trusted System Daemons Exempt from Secret-File Blocking
+# -----------------------------------------------------------------------------
+# Prevents accidental lockouts of core OS authentication & SSH services.
+trusted_comms:
+  - "sshd"
+  - "sudo"
+  - "su"
+  - "login"
+  - "passwd"
+  - "chpasswd"
+  - "systemd"
+  - "systemd-logind"
+  - "polkitd"
+  - "cron"
+  - "unix_chkpwd"
+  - "aegis-shield"
+
+# -----------------------------------------------------------------------------
+# Network Egress & Exfiltration Guardrails
+# -----------------------------------------------------------------------------
+network:
+  # Block tainted agents (agents that touched sensitive files) from outbound connects
+  block_tainted_egress: true
+  # Block cloud metadata SSRF endpoints (AWS/GCP/Azure IMDS) for all tracked agents
+  block_imds: true
+  # Explicit IPv4 addresses or CIDRs always allowed for tracked agents (e.g. loopback, local LLM)
+  allowed_egress:
+    - "127.0.0.0/8"
+    - "10.0.0.0/8"
+    - "172.16.0.0/12"
+    - "192.168.0.0/16"
+  # Explicitly blocked IPv4 destinations / C2 / metadata endpoints
+  blocked_egress:
+    - "169.254.169.254/32"
+  # Suspicious outbound ports often used for reverse shells or raw exfil
+  suspicious_ports:
+    - 4444
+    - 4445
+    - 1337
+    - 31337
+    - 6667
+    - 9001
+
+# -----------------------------------------------------------------------------
+# Active Exploit & Syscall Anomaly Detection Thresholds
+# -----------------------------------------------------------------------------
+detection:
+  # Sliding window in seconds for behavioral correlation & syscall burst analysis
+  window_seconds: 60
+  # Read-then-Exfil correlation window (seconds between secret read & outbound connect)
+  exfil_correlation_seconds: 30
+  # Maximum sensitive file accesses in window before triggering recon burst alert
+  max_sensitive_opens_in_window: 3
+  # Maximum execve calls by a single agent tree in window before flagging fork/exec storm
+  max_execve_burst: 25
+  # Risk score (0-100) that triggers HIGH alert vs automatic process termination
+  alert_threshold: 45
+  kill_threshold: 80
+  # Detect/block fileless execution (memfd_create / /tmp / /dev/shm execution)
+  block_fileless_exec: true
+  # Detect/block process injection via ptrace
+  block_ptrace_injection: true
+  # Detect unauthorized kernel module loading (init_module / finit_module)
+  block_kernel_module_load: true
+  # Suspicious binaries commonly abused in living-off-the-land exfiltration
+  suspicious_exec_binaries:
+    - "nc"
+    - "ncat"
+    - "netcat"
+    - "socat"
+    - "curl"
+    - "wget"
+    - "base64"
+    - "scp"
+    - "sftp"
+    - "rsync"
+    - "nsenter"
+    - "unshare"
+    - "chroot"

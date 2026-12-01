@@ -1,0 +1,26 @@
+[Unit]
+Description=Aegis eBPF Runtime Security Shield & Rogue-Agent Monitor
+Documentation=https://github.com/786Lala/eBPF-Runtime-Security-Shield
+After=network-online.target local-fs.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/aegis-shield --config /etc/aegis-shield/policy.yaml --bpf-obj /usr/local/lib/aegis-shield/shield.bpf.o
+Restart=on-failure
+RestartSec=3s
+
+# Required kernel capabilities for BPF LSM/tracepoints, /proc inspection, and SIGKILL
+CapabilityBoundingSet=CAP_BPF CAP_PERFMON CAP_SYS_ADMIN CAP_SYS_RESOURCE CAP_KILL CAP_DAC_READ_SEARCH
+AmbientCapabilities=CAP_BPF CAP_PERFMON CAP_SYS_ADMIN CAP_SYS_RESOURCE CAP_KILL CAP_DAC_READ_SEARCH
+
+# Service hardening
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/var/log/aegis-shield
+PrivateTmp=yes
+LimitMEMLOCK=infinity
+
+[Install]
+WantedBy=multi-user.target

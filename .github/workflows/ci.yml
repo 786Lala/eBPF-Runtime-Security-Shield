@@ -1,0 +1,58 @@
+name: CI — Build eBPF CO-RE & Go Shield
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  build-and-test:
+    name: Compile eBPF C + Go Build & Unit Tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.22"
+
+      - name: Install eBPF / LLVM / libbpf toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang llvm libbpf-dev libelf-dev zlib1g-dev linux-tools-common linux-tools-generic
+          # Ensure bpftool is available on PATH
+          if ! command -v bpftool >/dev/null 2>&1; then
+            BPFTOOL_BIN=$(find /usr/lib/linux-tools* -name bpftool 2>/dev/null | head -n 1 || true)
+            if [ -n "$BPFTOOL_BIN" ]; then
+              sudo ln -sf "$BPFTOOL_BIN" /usr/local/bin/bpftool
+            fi
+          fi
+          clang --version
+          bpftool version
+
+      - name: Generate vmlinux.h from kernel BTF and compile eBPF CO-RE program
+        run: |
+          make vmlinux
+          make bpf
+          ls -lh build/shield.bpf.o
+
+      - name: Resolve Go modules, build binary, and run race-checked tests
+        run: |
+          go mod tidy
+          make build
+          make test
+
+      - name: Verify cross-platform compilation (Linux/macOS/Windows)
+        run: |
+          GOOS=linux   GOARCH=amd64 go build ./...
+          GOOS=linux   GOARCH=arm64 go build ./...
+          GOOS=darwin  GOARCH=arm64 go build ./...
+          GOOS=windows GOARCH=amd64 go build ./...
+
+      - name: Smoke test behavioral engine via --simulate mode
+        run: |
+          ./build/aegis-shield --config configs/policy.yaml --simulate
