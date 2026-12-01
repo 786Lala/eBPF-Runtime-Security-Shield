@@ -13,7 +13,7 @@ BPF_OBJ     := $(BUILD_DIR)/shield.bpf.o
 VMLINUX_H   := bpf/vmlinux.h
 BINARY      := $(BUILD_DIR)/aegis-shield
 
-BPF_CFLAGS  := -O2 -g -Wall -Wextra -Wno-unused-parameter -Werror \
+BPF_CFLAGS  := -O2 -g -Wall -Wextra -Wno-unused-parameter -Wno-missing-declarations -Werror \
                -target bpf \
                -D__TARGET_ARCH_$(ARCH) \
                -I./bpf \
