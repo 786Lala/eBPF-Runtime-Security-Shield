@@ -3,8 +3,8 @@
 /bin/
 *.o
 *.bpf.o
-aegis-shield
-aegis-shield.exe
+/aegis-shield
+/aegis-shield.exe
 
 # Generated kernel BTF header (host-specific)
 bpf/vmlinux.h
