@@ -37,8 +37,16 @@ jobs:
 
       - name: Generate vmlinux.h from kernel BTF and compile eBPF CO-RE program
         run: |
-          make vmlinux
-          make bpf
+          if ! make vmlinux 2>vmlinux.err; then
+            echo "::error::make vmlinux failed: $(cat vmlinux.err | tr '\n' ' ')"
+            cat vmlinux.err
+            exit 1
+          fi
+          if ! make bpf 2>bpf.err; then
+            echo "::error::make bpf failed: $(cat bpf.err | tr '\n' ' ' | head -c 1500)"
+            cat bpf.err
+            exit 1
+          fi
           ls -lh build/shield.bpf.o
 
       - name: Resolve Go modules, build binary, and run race-checked tests
